@@ -709,3 +709,32 @@ contact_html = (
     '</div>'
 )
 st.markdown(contact_html, unsafe_allow_html=True)
+<button onclick="getLocation()">現在地を取得する</button>
+<p id="result"></p>
+
+<script>
+function getLocation() {
+  const result = document.getElementById("result");
+
+  // ブラウザがGPS機能に対応しているか確認
+  if (!navigator.geolocation) {
+    result.textContent = "お使いのブラウザは位置情報に対応していません。";
+    return;
+  }
+
+  result.textContent = "位置情報を取得中...";
+
+  // 現在地を取得
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const lat = position.coords.latitude;  // 緯度
+      const lng = position.coords.longitude; // 経度
+      result.innerHTML = `緯度: ${lat}<br>経度: ${lng}`;
+    },
+    (error) => {
+      result.textContent = "位置情報の取得が許可されませんでした。";
+    }
+  );
+}
+</script>
+
