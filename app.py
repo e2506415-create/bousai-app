@@ -7,7 +7,7 @@ import urllib.request
 import math
 import re
 
-# オプショナルインポート（自動GPS機能用）
+# GPS機能用ライブラリ
 try:
     from streamlit_js_eval import get_geolocation
     HAS_GPS_LIB = True
@@ -39,6 +39,7 @@ css_style = (
     ".banner-sub-title { font-size: 0.95rem; font-weight: 800; color: #0284C7; margin-bottom: 8px; letter-spacing: 0.05em; }"
     ".search-title-text { font-size: 1.02rem; font-weight: 900; color: #0284C7; text-align: center; margin: 12px 0 6px 0; }"
     "div[data-baseweb='input'] { border-radius: 14px !important; border: 2px solid #38BDF8 !important; background-color: #FFFFFF !important; }"
+    ".stButton > button { border-radius: 14px !important; font-weight: 900 !important; border: 2px solid #0284C7 !important; background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important; color: white !important; padding: 8px 16px !important; width: 100% !important; }"
     ".alert-card { border-radius: 20px; padding: 14px 18px; margin-bottom: 16px; text-align: center; color: white; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.1); }"
     ".alert-lvl-1 { background: linear-gradient(135deg, #0284C7 0%, #38BDF8 100%); border: 3px solid #7DD3FC; }"
     ".alert-lvl-2 { background: linear-gradient(135deg, #D97706 0%, #F59E0B 100%); border: 3px solid #FDE68A; }"
@@ -52,7 +53,6 @@ css_style = (
     ".current-pos-badge { background: #E0F2FE; color: #0284C7; font-size: 0.8rem; font-weight: 900; padding: 3px 10px; border-radius: 10px; display: inline-block; margin-bottom: 4px; }"
     ".current-pos-name { font-size: 1.0rem; font-weight: 900; color: #1E293B; margin-bottom: 10px; border-bottom: 1px dashed #BAE6FD; padding-bottom: 6px; }"
     ".target-shelter-badge { background: #059669; color: #FFFFFF; font-size: 0.8rem; font-weight: 900; padding: 3px 10px; border-radius: 10px; display: inline-block; margin-bottom: 4px; }"
-    ".dest-shelter-title { font-size: 1.45rem; font-weight: 900; color: #047857; margin: 2px 0; }"
     ".dest-shelter-sub { font-size: 0.86rem; color: #475569; font-weight: 800; margin-bottom: 10px; }"
     ".route-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }"
     "@media (max-width: 640px) { .route-grid { grid-template-columns: 1fr; } }"
@@ -192,7 +192,7 @@ SHELTERS = [
 ]
 
 # ---------------------------------------------------------
-# 4. 高耐久データ処理＆3系統避難ルート生成エンジン
+# 4. データ処理＆3系統避難ルート生成エンジン
 # ---------------------------------------------------------
 @st.cache_data(ttl=600, show_spinner=False)
 def fetch_hachioji_jma_warning():
@@ -410,7 +410,6 @@ mode_opt = st.sidebar.radio(
     index=0
 )
 
-# 気象庁リアルタイムAPIを常時取得
 selected_lvl_key, active_warnings_list = fetch_hachioji_jma_warning()
 
 st.sidebar.markdown('<div style="margin-top: 24px;">' + SVG_TOWN_LANDSCAPE + '</div>', unsafe_allow_html=True)
@@ -468,48 +467,72 @@ alert_card_html = (
 st.markdown(alert_card_html, unsafe_allow_html=True)
 
 # ---------------------------------------------------------
-# 7. 自動GPS測位 ＋ 地図タップ地点指定 ＋ 任意検索
+# 7. GPS現在地取得ボタン ＋ 地図タップ地点指定 ＋ 任意検索
 # ---------------------------------------------------------
 if "manual_pin" not in st.session_state:
     st.session_state.manual_pin = None
+if "gps_coords" not in st.session_state:
+    st.session_state.gps_coords = None
+if "gps_status_msg" not in st.session_state:
+    st.session_state.gps_status_msg = ""
 
-st.markdown('<div class="search-title-text">📍 住所がわからなくてもOK（現在地を自動表示／地図タップでも地点指定可能）</div>', unsafe_allow_html=True)
+st.markdown('<div class="search-title-text">📍 住所がわからなくてもOK（ボタンを押して現在地取得／地図タップでも指定可能）</div>', unsafe_allow_html=True)
 
-user_address_input = st.text_input(
-    "出発地入力フォーム",
-    value="",
-    placeholder="別の場所を調べたい時だけ入力（例：八王子駅、高尾駅、南大沢 など）",
-    label_visibility="collapsed"
-)
+col_gps1, col_gps2 = st.columns([0.4, 0.6])
+with col_gps1:
+    if st.button("📡 現在地を取得する（GPS）"):
+        st.session_state.manual_pin = None
+        if HAS_GPS_LIB:
+            location = get_geolocation()
+            if location and isinstance(location, dict) and 'coords' in location:
+                lat = location['coords']['latitude']
+                lon = location['coords']['longitude']
+                st.session_state.gps_coords = [lat, lon]
+                st.session_state.gps_status_msg = f"緯度: {lat:.5f} / 経度: {lon:.5f} を取得しました！"
+            else:
+                st.session_state.gps_status_msg = "位置情報の取得中、またはブラウザの許可待ちです。もう一度押すか許可してください。"
+        else:
+            st.session_state.gps_status_msg = "お使いの環境はGPSライブラリ未対応のため地図タップをご利用ください。"
+
+with col_gps2:
+    user_address_input = st.text_input(
+        "出発地入力フォーム",
+        value="",
+        placeholder="駅名・地名で探す場合（例：八王子駅、高尾駅、南大沢 など）",
+        label_visibility="collapsed"
+    )
+
+if st.session_state.gps_status_msg:
+    st.info(st.session_state.gps_status_msg)
 
 if user_address_input.strip():
     st.session_state.manual_pin = None
+    st.session_state.gps_coords = None
+
+# 初回アクセス時の自動GPS試行
+if st.session_state.gps_coords is None and st.session_state.manual_pin is None and not user_address_input.strip() and HAS_GPS_LIB:
+    try:
+        auto_loc = get_geolocation()
+        if auto_loc and isinstance(auto_loc, dict) and 'coords' in auto_loc:
+            st.session_state.gps_coords = [auto_loc['coords']['latitude'], auto_loc['coords']['longitude']]
+    except Exception:
+        pass
 
 current_coords = None
 display_address = ""
 
-if st.session_state.manual_pin is not None and not user_address_input.strip():
+if st.session_state.manual_pin is not None:
     current_coords = st.session_state.manual_pin
     display_address = f"地図上で指定した出発地点（緯度 {current_coords[0]:.4f}, 経度 {current_coords[1]:.4f}）"
-
-if current_coords is None and not user_address_input.strip() and HAS_GPS_LIB:
-    try:
-        location = get_geolocation()
-        if location and isinstance(location, dict) and 'coords' in location:
-            lat = location['coords']['latitude']
-            lon = location['coords']['longitude']
-            current_coords = [lat, lon]
-            display_address = f"現在地（自動測位：緯度 {lat:.4f}, 経度 {lon:.4f}）"
-    except Exception:
-        pass
-
-if current_coords is None:
-    if user_address_input.strip():
-        display_address = user_address_input.strip()
-        current_coords = get_coords_from_address(display_address)
-    else:
-        display_address = "八王子駅周辺（地図をタップするとその場所を出発地にできます）"
-        current_coords = [35.6558, 139.3389]
+elif st.session_state.gps_coords is not None:
+    current_coords = st.session_state.gps_coords
+    display_address = f"現在地（GPS測位：緯度 {current_coords[0]:.4f}, 経度 {current_coords[1]:.4f}）"
+elif user_address_input.strip():
+    display_address = user_address_input.strip()
+    current_coords = get_coords_from_address(display_address)
+else:
+    display_address = "八王子駅周辺（上のGPSボタンまたは地図タップで現在地に変更できます）"
+    current_coords = [35.6558, 139.3389]
 
 # ---------------------------------------------------------
 # 8. 最寄り避難所（上位3件）＆ 3系統マルチ避難ルート計算
@@ -608,7 +631,6 @@ legend_html = (
 )
 st.markdown(legend_html, unsafe_allow_html=True)
 
-# 本家Googleマップと全く同じ最新配色・高解像度タイル（APIキー不要）
 center_lat = (current_coords[0] + target_shelter["coords"][0]) / 2.0
 center_lon = (current_coords[1] + target_shelter["coords"][1]) / 2.0
 m = folium.Map(
@@ -689,6 +711,7 @@ if map_data and map_data.get("last_clicked"):
     prev_pin = st.session_state.manual_pin
     if prev_pin is None or (abs(prev_pin[0] - clicked_lat) > 0.0001 or abs(prev_pin[1] - clicked_lon) > 0.0001):
         st.session_state.manual_pin = [clicked_lat, clicked_lon]
+        st.session_state.gps_coords = None
         st.rerun()
 
 # ---------------------------------------------------------
@@ -709,32 +732,3 @@ contact_html = (
     '</div>'
 )
 st.markdown(contact_html, unsafe_allow_html=True)
-<button onclick="getLocation()">現在地を取得する</button>
-<p id="result"></p>
-
-<script>
-function getLocation() {
-  const result = document.getElementById("result");
-
-  // ブラウザがGPS機能に対応しているか確認
-  if (!navigator.geolocation) {
-    result.textContent = "お使いのブラウザは位置情報に対応していません。";
-    return;
-  }
-
-  result.textContent = "位置情報を取得中...";
-
-  // 現在地を取得
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
-      const lat = position.coords.latitude;  // 緯度
-      const lng = position.coords.longitude; // 経度
-      result.innerHTML = `緯度: ${lat}<br>経度: ${lng}`;
-    },
-    (error) => {
-      result.textContent = "位置情報の取得が許可されませんでした。";
-    }
-  );
-}
-</script>
-
