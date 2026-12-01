@@ -39,7 +39,7 @@ css_style = (
     ".banner-sub-title { font-size: 0.95rem; font-weight: 800; color: #0284C7; margin-bottom: 8px; letter-spacing: 0.05em; }"
     ".search-title-text { font-size: 1.02rem; font-weight: 900; color: #0284C7; text-align: center; margin: 12px 0 6px 0; }"
     "div[data-baseweb='input'] { border-radius: 14px !important; border: 2px solid #38BDF8 !important; background-color: #FFFFFF !important; }"
-    ".stButton > button { border-radius: 14px !important; font-weight: 900 !important; border: 2px solid #0284C7 !important; background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important; color: white !important; padding: 8px 16px !important; width: 100% !important; }"
+    ".stButton > button { border-radius: 14px !important; font-weight: 900 !important; border: 2px solid #0284C7 !important; background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important; color: white !important; padding: 10px 16px !important; width: 100% !important; }"
     ".alert-card { border-radius: 20px; padding: 14px 18px; margin-bottom: 16px; text-align: center; color: white; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.1); }"
     ".alert-lvl-1 { background: linear-gradient(135deg, #0284C7 0%, #38BDF8 100%); border: 3px solid #7DD3FC; }"
     ".alert-lvl-2 { background: linear-gradient(135deg, #D97706 0%, #F59E0B 100%); border: 3px solid #FDE68A; }"
@@ -467,14 +467,14 @@ alert_card_html = (
 st.markdown(alert_card_html, unsafe_allow_html=True)
 
 # ---------------------------------------------------------
-# 7. GPS現在地取得ボタン ＋ 地図タップ地点指定 ＋ 任意検索
+# 7. GPS現在地取得（常時コンポーネント待機方式）＋ 地図タップ ＋ 任意検索
 # ---------------------------------------------------------
 if "manual_pin" not in st.session_state:
     st.session_state.manual_pin = None
 if "gps_coords" not in st.session_state:
     st.session_state.gps_coords = None
-if "gps_status_msg" not in st.session_state:
-    st.session_state.gps_status_msg = ""
+if "gps_requested" not in st.session_state:
+    st.session_state.gps_requested = False
 
 st.markdown('<div class="search-title-text">📍 住所がわからなくてもOK（ボタンを押して現在地取得／地図タップでも指定可能）</div>', unsafe_allow_html=True)
 
@@ -482,17 +482,8 @@ col_gps1, col_gps2 = st.columns([0.4, 0.6])
 with col_gps1:
     if st.button("📡 現在地を取得する（GPS）"):
         st.session_state.manual_pin = None
-        if HAS_GPS_LIB:
-            location = get_geolocation()
-            if location and isinstance(location, dict) and 'coords' in location:
-                lat = location['coords']['latitude']
-                lon = location['coords']['longitude']
-                st.session_state.gps_coords = [lat, lon]
-                st.session_state.gps_status_msg = f"緯度: {lat:.5f} / 経度: {lon:.5f} を取得しました！"
-            else:
-                st.session_state.gps_status_msg = "位置情報の取得中、またはブラウザの許可待ちです。もう一度押すか許可してください。"
-        else:
-            st.session_state.gps_status_msg = "お使いの環境はGPSライブラリ未対応のため地図タップをご利用ください。"
+        st.session_state.gps_coords = None
+        st.session_state.gps_requested = True
 
 with col_gps2:
     user_address_input = st.text_input(
@@ -502,21 +493,27 @@ with col_gps2:
         label_visibility="collapsed"
     )
 
-if st.session_state.gps_status_msg:
-    st.info(st.session_state.gps_status_msg)
-
 if user_address_input.strip():
     st.session_state.manual_pin = None
     st.session_state.gps_coords = None
+    st.session_state.gps_requested = False
 
-# 初回アクセス時の自動GPS試行
-if st.session_state.gps_coords is None and st.session_state.manual_pin is None and not user_address_input.strip() and HAS_GPS_LIB:
+# トップレベルで常にGPSコンポーネントをマウントして非同期返答を受け取る
+if HAS_GPS_LIB and not user_address_input.strip() and st.session_state.manual_pin is None:
     try:
-        auto_loc = get_geolocation()
-        if auto_loc and isinstance(auto_loc, dict) and 'coords' in auto_loc:
-            st.session_state.gps_coords = [auto_loc['coords']['latitude'], auto_loc['coords']['longitude']]
+        loc_data = get_geolocation(component_key="hachioji_gps_sensor")
+        if loc_data and isinstance(loc_data, dict) and 'coords' in loc_data:
+            new_lat = loc_data['coords']['latitude']
+            new_lon = loc_data['coords']['longitude']
+            if st.session_state.gps_coords != [new_lat, new_lon]:
+                st.session_state.gps_coords = [new_lat, new_lon]
+                st.session_state.gps_requested = False
+                st.rerun()
+        elif st.session_state.gps_requested:
+            st.warning("📡 スマホの位置情報を取得しています…（ブラウザの『許可』ポップアップが出たら許可を押してください。反応しない場合は下の地図をタップしても出発地を指定できます）")
     except Exception:
-        pass
+        if st.session_state.gps_requested:
+            st.info("位置情報を取得できないため、下の地図をタップして現在地を指定してください。")
 
 current_coords = None
 display_address = ""
@@ -526,7 +523,7 @@ if st.session_state.manual_pin is not None:
     display_address = f"地図上で指定した出発地点（緯度 {current_coords[0]:.4f}, 経度 {current_coords[1]:.4f}）"
 elif st.session_state.gps_coords is not None:
     current_coords = st.session_state.gps_coords
-    display_address = f"現在地（GPS測位：緯度 {current_coords[0]:.4f}, 経度 {current_coords[1]:.4f}）"
+    display_address = f"現在地（GPS測位完了：緯度 {current_coords[0]:.4f}, 経度 {current_coords[1]:.4f}）"
 elif user_address_input.strip():
     display_address = user_address_input.strip()
     current_coords = get_coords_from_address(display_address)
@@ -712,6 +709,7 @@ if map_data and map_data.get("last_clicked"):
     if prev_pin is None or (abs(prev_pin[0] - clicked_lat) > 0.0001 or abs(prev_pin[1] - clicked_lon) > 0.0001):
         st.session_state.manual_pin = [clicked_lat, clicked_lon]
         st.session_state.gps_coords = None
+        st.session_state.gps_requested = False
         st.rerun()
 
 # ---------------------------------------------------------
