@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import folium
 from streamlit_folium import st_folium
 import urllib.parse
@@ -6,13 +7,6 @@ import json
 import urllib.request
 import math
 import re
-
-# GPS機能用ライブラリ
-try:
-    from streamlit_js_eval import get_geolocation
-    HAS_GPS_LIB = True
-except ImportError:
-    HAS_GPS_LIB = False
 
 # ---------------------------------------------------------
 # 1. ページ基本設定
@@ -39,7 +33,6 @@ css_style = (
     ".banner-sub-title { font-size: 0.95rem; font-weight: 800; color: #0284C7; margin-bottom: 8px; letter-spacing: 0.05em; }"
     ".search-title-text { font-size: 1.02rem; font-weight: 900; color: #0284C7; text-align: center; margin: 12px 0 6px 0; }"
     "div[data-baseweb='input'] { border-radius: 14px !important; border: 2px solid #38BDF8 !important; background-color: #FFFFFF !important; }"
-    ".stButton > button { border-radius: 14px !important; font-weight: 900 !important; border: 2px solid #0284C7 !important; background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important; color: white !important; padding: 10px 16px !important; width: 100% !important; }"
     ".alert-card { border-radius: 20px; padding: 14px 18px; margin-bottom: 16px; text-align: center; color: white; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,0.1); }"
     ".alert-lvl-1 { background: linear-gradient(135deg, #0284C7 0%, #38BDF8 100%); border: 3px solid #7DD3FC; }"
     ".alert-lvl-2 { background: linear-gradient(135deg, #D97706 0%, #F59E0B 100%); border: 3px solid #FDE68A; }"
@@ -467,23 +460,126 @@ alert_card_html = (
 st.markdown(alert_card_html, unsafe_allow_html=True)
 
 # ---------------------------------------------------------
-# 7. GPS現在地取得（常時コンポーネント待機方式）＋ 地図タップ ＋ 任意検索
+# 7. GPS現在地取得（ブラウザ上完結＋わかりやすい許可手順案内つき）
 # ---------------------------------------------------------
 if "manual_pin" not in st.session_state:
     st.session_state.manual_pin = None
 if "gps_coords" not in st.session_state:
     st.session_state.gps_coords = None
-if "gps_requested" not in st.session_state:
-    st.session_state.gps_requested = False
+
+qp = st.query_params
+if "lat" in qp and "lon" in qp:
+    try:
+        q_lat = float(qp["lat"])
+        q_lon = float(qp["lon"])
+        st.session_state.gps_coords = [q_lat, q_lon]
+        st.session_state.manual_pin = None
+    except ValueError:
+        pass
 
 st.markdown('<div class="search-title-text">📍 住所がわからなくてもOK（ボタンを押して現在地取得／地図タップでも指定可能）</div>', unsafe_allow_html=True)
 
-col_gps1, col_gps2 = st.columns([0.4, 0.6])
+gps_button_html = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: transparent; }
+  .gps-btn {
+    width: 100%;
+    padding: 13px 16px;
+    font-size: 16px;
+    font-weight: 900;
+    color: #ffffff;
+    background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%);
+    border: 2px solid #0369A1;
+    border-radius: 14px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(2, 132, 199, 0.25);
+  }
+  .gps-btn:active { transform: scale(0.98); }
+  #gps-msg {
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0F172A;
+    background: #E0F2FE;
+    padding: 10px 12px;
+    border-radius: 12px;
+    display: none;
+    line-height: 1.5;
+    border: 1.5px solid #93C5FD;
+  }
+</style>
+</head>
+<body>
+  <button class="gps-btn" onclick="triggerGPS()">📡 現在地を取得する（GPS）</button>
+  <div id="gps-msg"></div>
+
+  <script>
+    function triggerGPS() {
+      const msg = document.getElementById("gps-msg");
+      msg.style.display = "block";
+
+      if (!navigator.geolocation) {
+        msg.style.background = "#FEE2E2";
+        msg.style.borderColor = "#FCA5A5";
+        msg.style.color = "#991B1B";
+        msg.textContent = "お使いのブラウザはGPS機能に対応していません。下の地図をタップしてください。";
+        return;
+      }
+
+      msg.style.background = "#FEF3C7";
+      msg.style.borderColor = "#FCD34D";
+      msg.style.color = "#92400E";
+      msg.innerHTML = "📡 <b>現在地を取得しています…</b><br>『位置情報を利用しようとしています』と出たら<b>【許可】</b>を押してください。";
+
+      navigator.geolocation.getCurrentPosition(
+        function(pos) {
+          const lat = pos.coords.latitude.toFixed(6);
+          const lon = pos.coords.longitude.toFixed(6);
+          msg.style.background = "#DCFCE7";
+          msg.style.borderColor = "#86EFAC";
+          msg.style.color = "#166534";
+          msg.innerHTML = "✅ <b>取得成功（緯度: " + lat + ", 経度: " + lon + "）</b><br>地図に現在地を反映しています…";
+
+          try {
+            const topUrl = new URL(window.top.location.href);
+            topUrl.searchParams.set("lat", lat);
+            topUrl.searchParams.set("lon", lon);
+            window.top.location.href = topUrl.toString();
+          } catch (e) {
+            const parentUrl = new URL(document.referrer || window.location.href);
+            parentUrl.searchParams.set("lat", lat);
+            parentUrl.searchParams.set("lon", lon);
+            window.top.location.href = parentUrl.toString();
+          }
+        },
+        function(err) {
+          msg.style.background = "#FFF1F2";
+          msg.style.borderColor = "#FDA4AF";
+          msg.style.color = "#9F1239";
+          if (err.code === 1) {
+            msg.innerHTML =
+              "⚠️ <b>位置情報の許可がオフになっています</b><br>" +
+              "① 画面下のURL横の<b>「ぁあ / 枠マーク」→「Webサイトの設定」→「位置情報」を【許可】</b>にするか、<br>" +
+              "② そのまま<b>下の地図を直接タップ</b>して現在地を指定できます。";
+          } else {
+            msg.innerHTML = "⚠️ 電波状況により位置を取得できませんでした。<b>下の地図を直接タップ</b>して出発地を指定してください。";
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
+  </script>
+</body>
+</html>
+"""
+
+col_gps1, col_gps2 = st.columns([0.48, 0.52])
 with col_gps1:
-    if st.button("📡 現在地を取得する（GPS）"):
-        st.session_state.manual_pin = None
-        st.session_state.gps_coords = None
-        st.session_state.gps_requested = True
+    components.html(gps_button_html, height=180)
 
 with col_gps2:
     user_address_input = st.text_input(
@@ -496,24 +592,8 @@ with col_gps2:
 if user_address_input.strip():
     st.session_state.manual_pin = None
     st.session_state.gps_coords = None
-    st.session_state.gps_requested = False
-
-# トップレベルで常にGPSコンポーネントをマウントして非同期返答を受け取る
-if HAS_GPS_LIB and not user_address_input.strip() and st.session_state.manual_pin is None:
-    try:
-        loc_data = get_geolocation(component_key="hachioji_gps_sensor")
-        if loc_data and isinstance(loc_data, dict) and 'coords' in loc_data:
-            new_lat = loc_data['coords']['latitude']
-            new_lon = loc_data['coords']['longitude']
-            if st.session_state.gps_coords != [new_lat, new_lon]:
-                st.session_state.gps_coords = [new_lat, new_lon]
-                st.session_state.gps_requested = False
-                st.rerun()
-        elif st.session_state.gps_requested:
-            st.warning("📡 スマホの位置情報を取得しています…（ブラウザの『許可』ポップアップが出たら許可を押してください。反応しない場合は下の地図をタップしても出発地を指定できます）")
-    except Exception:
-        if st.session_state.gps_requested:
-            st.info("位置情報を取得できないため、下の地図をタップして現在地を指定してください。")
+    if "lat" in st.query_params:
+        st.query_params.clear()
 
 current_coords = None
 display_address = ""
@@ -709,7 +789,8 @@ if map_data and map_data.get("last_clicked"):
     if prev_pin is None or (abs(prev_pin[0] - clicked_lat) > 0.0001 or abs(prev_pin[1] - clicked_lon) > 0.0001):
         st.session_state.manual_pin = [clicked_lat, clicked_lon]
         st.session_state.gps_coords = None
-        st.session_state.gps_requested = False
+        if "lat" in st.query_params:
+            st.query_params.clear()
         st.rerun()
 
 # ---------------------------------------------------------
