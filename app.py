@@ -58,8 +58,8 @@ css_style = (
     ".route-metric { font-size: 1.05rem; font-weight: 900; color: #0F172A; margin-top: 4px; }"
     ".route-desc { font-size: 0.75rem; color: #475569; font-weight: 700; margin-top: 2px; }"
     ".yellow-card { background: #FFFDF0; border-radius: 24px; padding: 18px 20px; border: 3px solid #FDE68A; box-shadow: 0 8px 20px rgba(253, 230, 138, 0.25); height: 100%; }"
-    ".yellow-card-title { color: #D97706; font-weight: 900; font-size: 1.1rem; margin-bottom: 10px; border-bottom: 2px dashed #FDE68A; padding-bottom: 6px; }"
-    ".yellow-card-item { font-size: 0.85rem; margin-bottom: 8px; color: #334155; font-weight: 800; line-height: 1.45; }"
+    ".yellow-card-title { color: #D97706; font-weight: 900; font-size: 1.1rem; margin-bottom: 12px; border-bottom: 2px dashed #FDE68A; padding-bottom: 6px; }"
+    ".yellow-card-item { font-size: 0.92rem; margin-bottom: 10px; color: #1E293B; font-weight: 700; line-height: 1.4; }"
     ".map-title-bar { font-size: 1.18rem; font-weight: 900; color: #E11D48; margin: 18px 0 8px 0; }"
     ".map-legend-bar { background: #FFFFFF; border: 2px solid #94A3B8; border-radius: 14px; padding: 10px 14px; font-size: 0.86rem; font-weight: 900; color: #0F172A; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }"
     ".legend-line-1 { display: inline-block; width: 26px; height: 7px; background: #00A859; border: 1.5px solid #0F172A; border-radius: 4px; vertical-align: middle; margin-right: 4px; }"
@@ -681,11 +681,11 @@ with col1:
 with col2:
     yellow_html = (
         '<div class="yellow-card">'
-        '<div class="yellow-card-title">🎒 風水害時の非常持ち出し品</div>'
-        '<div class="yellow-card-item"><b>雨具・防水対策</b>：レインコート（両手が空くもの）、長靴ではなく履き慣れた運動靴、防水袋・ジップロック。</div>'
-        '<div class="yellow-card-item"><b>明かり・情報確保</b>：懐中電灯・ヘッドライト、モバイルバッテリー、乾電池式ラジオ。</div>'
-        '<div class="yellow-card-item"><b>水・食料・健康</b>：飲料水（500ml×数本）、非常食（パン・栄養補助食品）、常備薬・お薬手帳、タオル・着替え。</div>'
-        '<div class="yellow-card-item"><b>貴重品・衛生</b>：現金（小銭含む）、身分証のコピー、携帯トイレ、除菌シート・マスク。</div>'
+        '<div class="yellow-card-title">🎒 風水害の非常持ち出し品</div>'
+        '<div class="yellow-card-item">🧥 <b>レインコート・運動靴</b>（傘と長靴は危険）</div>'
+        '<div class="yellow-card-item">🔦 <b>ライト・モバイルバッテリー</b></div>'
+        '<div class="yellow-card-item">💧 <b>飲み水・非常食・常備薬</b></div>'
+        '<div class="yellow-card-item">💰 <b>現金・身分証・タオル・防水袋</b></div>'
         '</div>'
     )
     st.markdown(yellow_html, unsafe_allow_html=True)
