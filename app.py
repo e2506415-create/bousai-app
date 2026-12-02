@@ -681,10 +681,11 @@ with col1:
 with col2:
     yellow_html = (
         '<div class="yellow-card">'
-        '<div class="yellow-card-title">3つの道から安全に選ぶコツ</div>'
-        '<div class="yellow-card-item"><b>冠水・川沿い回避</b>：低い道が水没していたら②か③の迂回ルートへ！</div>'
-        '<div class="yellow-card-item"><b>単独ルート拡大</b>：線が重なって見づらい時は下のスイッチで1本だけ表示できます。</div>'
-        '<div class="yellow-card-item"><b>地図タップ変更</b>：地図をタップするとその地点から3ルートを再計算します。</div>'
+        '<div class="yellow-card-title">🎒 風水害時の非常持ち出し品</div>'
+        '<div class="yellow-card-item"><b>雨具・防水対策</b>：レインコート（両手が空くもの）、長靴ではなく履き慣れた運動靴、防水袋・ジップロック。</div>'
+        '<div class="yellow-card-item"><b>明かり・情報確保</b>：懐中電灯・ヘッドライト、モバイルバッテリー、乾電池式ラジオ。</div>'
+        '<div class="yellow-card-item"><b>水・食料・健康</b>：飲料水（500ml×数本）、非常食（パン・栄養補助食品）、常備薬・お薬手帳、タオル・着替え。</div>'
+        '<div class="yellow-card-item"><b>貴重品・衛生</b>：現金（小銭含む）、身分証のコピー、携帯トイレ、除菌シート・マスク。</div>'
         '</div>'
     )
     st.markdown(yellow_html, unsafe_allow_html=True)
@@ -803,7 +804,7 @@ contact_html = (
     '<div class="contact-item-box"><div class="contact-item-label">火災・救急・救助</div><div class="contact-item-num">119 番</div></div>'
     '<div class="contact-item-box"><div class="contact-item-label">警察（事件・事故）</div><div class="contact-item-num" style="color:#0284C7;">110 番</div></div>'
     '<div class="contact-item-box"><div class="contact-item-label">災害用伝言ダイヤル</div><div class="contact-item-num" style="color:#0D9488;">171 番</div></div>'
-    '<div class="contact-item-box"><div class="contact-item-label">八王子市役所 (代表)</div><div style="font-weight:900; font-size:1.0rem; color:#334155; margin-top:4px;">042-620-7111</div></div>'
+    '<div class="contact-item-box"><div class="contact-item-label">八王子市役所</div><div style="font-weight:900; font-size:1.05rem; color:#334155; margin-top:4px;">042-620-7397</div></div>'
     '</div></div>'
     '<div class="footer-note">'
     '※本サービスは気象庁防災情報JSONおよび地図データをもとに避難経路を確認できる防災支援システムです。<br>'
