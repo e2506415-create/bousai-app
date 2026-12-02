@@ -57,6 +57,7 @@ css_style = (
     ".route-badge-3 { background: #E11D48; color: white; font-size: 0.72rem; font-weight: 900; padding: 2px 8px; border-radius: 8px; display: inline-block; }"
     ".route-metric { font-size: 1.05rem; font-weight: 900; color: #0F172A; margin-top: 4px; }"
     ".route-desc { font-size: 0.75rem; color: #475569; font-weight: 700; margin-top: 2px; }"
+    ".gmap-link-btn { display: block; text-align: center; background: #1E293B; color: #FFFFFF !important; text-decoration: none; font-weight: 900; font-size: 0.85rem; padding: 9px 12px; border-radius: 12px; margin-top: 10px; }"
     ".yellow-card { background: #FFFDF0; border-radius: 24px; padding: 18px 20px; border: 3px solid #FDE68A; box-shadow: 0 8px 20px rgba(253, 230, 138, 0.25); height: 100%; }"
     ".yellow-card-title { color: #D97706; font-weight: 900; font-size: 1.1rem; margin-bottom: 12px; border-bottom: 2px dashed #FDE68A; padding-bottom: 6px; }"
     ".yellow-card-item { font-size: 0.92rem; margin-bottom: 10px; color: #1E293B; font-weight: 700; line-height: 1.4; }"
@@ -185,7 +186,7 @@ SHELTERS = [
 ]
 
 # ---------------------------------------------------------
-# 4. データ処理＆3系統避難ルート生成エンジン
+# 4. データ処理＆Googleマップ基準・3系統避難ルート生成エンジン
 # ---------------------------------------------------------
 @st.cache_data(ttl=600, show_spinner=False)
 def fetch_hachioji_jma_warning():
@@ -257,6 +258,20 @@ def calculate_distance(lat1, lon1, lat2, lon2):
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return R * c
 
+def estimate_google_maps_minutes(dist_km, profile):
+    """
+    Googleマップの実測所要時間に合わせた算出ロジック
+    ・徒歩: 時速4.5km（分速75m：標準徒歩80m/分＋信号横断待ち）
+    ・自転車: 時速13.0km（市街地の信号・一時停止考慮）
+    ・車: 時速22.0km＋交差点待ち2分（市街地平均）
+    """
+    if profile == 'foot':
+        return max(1, math.ceil((dist_km / 4.5) * 60.0))
+    elif profile == 'cycling':
+        return max(1, math.ceil((dist_km / 13.0) * 60.0) + 1)
+    else:
+        return max(2, math.ceil((dist_km / 22.0) * 60.0) + 2)
+
 def _fetch_single_osrm(coords_list, profile):
     coord_str = ";".join([f"{lon},{lat}" for lat, lon in coords_list])
     url = f"http://router.project-osrm.org/route/v1/{profile}/{coord_str}?overview=full&geometries=geojson&alternatives=true"
@@ -266,7 +281,6 @@ def _fetch_single_osrm(coords_list, profile):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_three_evacuation_routes(start_lat, start_lon, end_lat, end_lon, profile='foot'):
-    speed = 4.0 if profile == 'foot' else (15.0 if profile == 'cycling' else 25.0)
     routes_result = []
 
     mid_lat = (start_lat + end_lat) / 2.0
@@ -289,7 +303,7 @@ def get_three_evacuation_routes(start_lat, start_lon, end_lat, end_lon, profile=
             r0 = data_main['routes'][0]
             line0 = [[lat, lon] for lon, lat in r0['geometry']['coordinates']]
             dist0 = r0['distance'] / 1000.0
-            min0 = max(1, math.ceil(r0['duration'] / 60.0))
+            min0 = estimate_google_maps_minutes(dist0, profile)
             routes_result.append({
                 "name": "ルート① 最短メイン経路",
                 "desc": "最も距離が短い基本ルート",
@@ -303,7 +317,7 @@ def get_three_evacuation_routes(start_lat, start_lon, end_lat, end_lon, profile=
                 r1 = data_main['routes'][1]
                 line1 = [[lat, lon] for lon, lat in r1['geometry']['coordinates']]
                 dist1 = r1['distance'] / 1000.0
-                min1 = max(1, math.ceil(r1['duration'] / 60.0))
+                min1 = estimate_google_maps_minutes(dist1, profile)
                 routes_result.append({
                     "name": "ルート② 別通り迂回経路",
                     "desc": "メイン通り通行止め時の別ルート",
@@ -316,63 +330,65 @@ def get_three_evacuation_routes(start_lat, start_lon, end_lat, end_lon, profile=
                 data_left = _fetch_single_osrm([[start_lat, start_lon], wp_left, [end_lat, end_lon]], profile)
                 if data_left.get('routes'):
                     rl = data_left['routes'][0]
+                    dist_l = rl['distance'] / 1000.0
                     routes_result.append({
                         "name": "ルート② 北・西側迂回経路",
                         "desc": "大通り・高台側へ大きく回る経路",
                         "line": [[lat, lon] for lon, lat in rl['geometry']['coordinates']],
-                        "dist": rl['distance'] / 1000.0,
-                        "min": max(1, math.ceil(rl['duration'] / 60.0)),
+                        "dist": dist_l,
+                        "min": estimate_google_maps_minutes(dist_l, profile),
                         "color": "#0055FF"
                     })
 
             data_right = _fetch_single_osrm([[start_lat, start_lon], wp_right, [end_lat, end_lon]], profile)
             if data_right.get('routes'):
                 rr = data_right['routes'][0]
+                dist_r = rr['distance'] / 1000.0
                 routes_result.append({
                     "name": "ルート③ 南・東側迂回経路",
                     "desc": "逆方向から安全に回り込む経路",
                     "line": [[lat, lon] for lon, lat in rr['geometry']['coordinates']],
-                    "dist": rr['distance'] / 1000.0,
-                    "min": max(1, math.ceil(rr['duration'] / 60.0)),
+                    "dist": dist_r,
+                    "min": estimate_google_maps_minutes(dist_r, profile),
                     "color": "#E11D48"
                 })
     except Exception:
         pass
 
-    base_dist = calculate_distance(start_lat, start_lon, end_lat, end_lon) * 1.25
+    base_dist = calculate_distance(start_lat, start_lon, end_lat, end_lon) * 1.35
     if len(routes_result) < 1:
         routes_result.append({
             "name": "ルート① 最短メイン経路",
             "desc": "直線方向の最短基準ルート",
             "line": [[start_lat, start_lon], [end_lat, end_lon]],
             "dist": base_dist,
-            "min": max(1, math.ceil((base_dist / speed) * 60)),
+            "min": estimate_google_maps_minutes(base_dist, profile),
             "color": "#00A859"
         })
     if len(routes_result) < 2:
         d_left = (
             calculate_distance(start_lat, start_lon, wp_left[0], wp_left[1])
             + calculate_distance(wp_left[0], wp_left[1], end_lat, end_lon)
-        ) * 1.2
+        ) * 1.3
         routes_result.append({
             "name": "ルート② 北・西側迂回経路",
             "desc": "冠水・倒壊箇所を避ける北西側迂回",
             "line": [[start_lat, start_lon], wp_left, [end_lat, end_lon]],
             "dist": d_left,
-            "min": max(1, math.ceil((d_left / speed) * 60)),
+            "min": estimate_google_maps_minutes(d_left, profile),
             "color": "#0055FF"
         })
     if len(routes_result) < 3:
         d_right = (
             calculate_distance(start_lat, start_lon, wp_right[0], wp_right[1])
             + calculate_distance(wp_right[0], wp_right[1], end_lat, end_lon)
-        ) * 1.2
+        ) * 1.3
         routes_result.append({
             "name": "ルート③ 南・東側迂回経路",
             "desc": "別方向から避難所へ入る南東側迂回",
             "line": [[start_lat, start_lon], wp_right, [end_lat, end_lon]],
             "dist": d_right,
-            "min": max(1, math.ceil((d_right / speed) * 60)),
+            "min": estimate_google_maps_minutes(d_right, profile),
             "color": "#E11D48"
         })
 
@@ -624,7 +640,7 @@ top3_shelters = [item[1] for item in shelters_with_dist[:3]]
 
 col_sel1, col_sel2 = st.columns([1.2, 0.8])
 with col_sel1:
-    shelter_options = [f"避難先候補{i+1}：{s['name']}（約{round(shelters_with_dist[i][0] * 1.25, 1)}km）" for i, s in enumerate(top3_shelters)]
+    shelter_options = [f"避難先候補{i+1}：{s['name']}（約{round(shelters_with_dist[i][0] * 1.35, 1)}km）" for i, s in enumerate(top3_shelters)]
     selected_shelter_idx = st.selectbox(
         "避難先の避難所を選択（満員・通行止め時は別候補へ切替）",
         range(len(top3_shelters)),
@@ -633,6 +649,7 @@ with col_sel1:
 target_shelter = top3_shelters[selected_shelter_idx]
 
 mode_map = {'徒歩 (推奨)': 'foot', '自転車': 'cycling', '車 (緊急時のみ)': 'driving'}
+gmap_mode_map = {'徒歩 (推奨)': 'walking', '自転車': 'bicycling', '車 (緊急時のみ)': 'driving'}
 mode_profile = mode_map[mode_opt]
 
 three_routes = get_three_evacuation_routes(
@@ -648,6 +665,13 @@ with col_sel2:
         format_func=lambda idx: f"{three_routes[idx]['name']}（約{three_routes[idx]['min']}分）"
     )
 
+gmap_nav_url = (
+    f"https://www.google.com/maps/dir/?api=1"
+    f"&origin={current_coords[0]},{current_coords[1]}"
+    f"&destination={target_shelter['coords'][0]},{target_shelter['coords'][1]}"
+    f"&travelmode={gmap_mode_map[mode_opt]}"
+)
+
 col1, col2 = st.columns([1.35, 0.65])
 with col1:
     r0, r1, r2 = three_routes[0], three_routes[1], three_routes[2]
@@ -660,20 +684,21 @@ with col1:
         '<div class="route-grid">'
         '<div class="route-card-1">'
         '<span class="route-badge-1">ルート① 最短</span>'
-        '<div class="route-metric">約 ' + str(round(r0["dist"], 1)) + ' km / ' + str(r0["min"]) + '分</div>'
+        '<div class="route-metric">約 ' + str(round(r0["dist"], 1)) + ' km / 約' + str(r0["min"]) + '分</div>'
         '<div class="route-desc">' + r0["desc"] + '</div>'
         '</div>'
         '<div class="route-card-2">'
         '<span class="route-badge-2">ルート② 迂回A</span>'
-        '<div class="route-metric">約 ' + str(round(r1["dist"], 1)) + ' km / ' + str(r1["min"]) + '分</div>'
+        '<div class="route-metric">約 ' + str(round(r1["dist"], 1)) + ' km / 約' + str(r1["min"]) + '分</div>'
         '<div class="route-desc">' + r1["desc"] + '</div>'
         '</div>'
         '<div class="route-card-3">'
         '<span class="route-badge-3">ルート③ 迂回B</span>'
-        '<div class="route-metric">約 ' + str(round(r2["dist"], 1)) + ' km / ' + str(r2["min"]) + '分</div>'
+        '<div class="route-metric">約 ' + str(round(r2["dist"], 1)) + ' km / 約' + str(r2["min"]) + '分</div>'
         '<div class="route-desc">' + r2["desc"] + '</div>'
         '</div>'
         '</div>'
+        '<a class="gmap-link-btn" href="' + gmap_nav_url + '" target="_blank">🗺️ Googleマップで実際のナビを開く</a>'
         '</div>'
     )
     st.markdown(nav_html, unsafe_allow_html=True)
