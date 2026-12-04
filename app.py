@@ -829,7 +829,7 @@ contact_html = (
     '<div class="contact-item-box"><div class="contact-item-label">火災・救急・救助</div><div class="contact-item-num">119 番</div></div>'
     '<div class="contact-item-box"><div class="contact-item-label">警察（事件・事故）</div><div class="contact-item-num" style="color:#0284C7;">110 番</div></div>'
     '<div class="contact-item-box"><div class="contact-item-label">災害用伝言ダイヤル</div><div class="contact-item-num" style="color:#0D9488;">171 番</div></div>'
-    '<div class="contact-item-box"><div class="contact-item-label">八王子市役所</div><div style="font-weight:900; font-size:1.05rem; color:#334155; margin-top:4px;">042-620-7397</div></div>'
+    '<div class="contact-item-box"><div class="contact-item-label">八王子市役所</div><div style="font-weight:900; font-size:1.05rem; color:#334155; margin-top:4px;">042-626-3111</div></div>'
     '</div></div>'
     '<div class="footer-note">'
     '※本サービスは気象庁防災情報JSONおよび地図データをもとに避難経路を確認できる防災支援システムです。<br>'
